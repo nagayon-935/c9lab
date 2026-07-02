@@ -1,0 +1,71 @@
+name: bgp-routeserver
+prefix: ""
+
+topology:
+  defaults:
+    kind: arista_ceos
+  kinds:
+    arista_ceos:
+      image: ghcr.io/nagayon-935/network-images/ceos:4.34.1F
+      env:
+        CLAB_MGMT_VRF: MGMT
+    cisco_xrd:
+      image: ghcr.io/nagayon-935/network-images/cisco_xrd:25.4.1-v1
+    linux:
+      image: ghcr.io/nagayon-935/network-images/frr:10.5.1
+      binds:
+        - config/daemons:/etc/frr/daemons
+        - config/vtysh.conf:/etc/frr/vtysh.conf
+    nokia_srlinux:
+      image: ghcr.io/nokia/srlinux:26.3.1
+
+  nodes:
+    # Linux Container acting as a L2 Switch (IXP Peering LAN)
+    ixp-sw:
+      kind: linux
+      image: nicolaka/netshoot:latest
+      exec:
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth1 up
+        - ip link set eth2 master br0
+        - ip link set eth2 up
+        - ip link set eth3 master br0
+        - ip link set eth3 up
+        - ip link set eth4 master br0
+        - ip link set eth4 up
+        - ip link set eth5 master br0
+        - ip link set eth5 up
+
+    # Arista Route Server (AS 65000)
+    rs01:
+      kind: arista_ceos
+      startup-config: config/rs01.cfg
+
+    # Route Server Clients
+    client-iosxr:
+      kind: cisco_xrd
+      startup-config: config/client-iosxr.cfg
+
+    client-frr:
+      kind: linux
+      binds:
+        - config/daemons:/etc/frr/daemons
+        - config/client-frr.conf:/etc/frr/frr.conf
+        - config/vtysh.conf:/etc/frr/vtysh.conf
+
+    client-arista:
+      kind: arista_ceos
+      startup-config: config/client-arista.cfg
+
+    client-srl:
+      kind: nokia_srlinux
+      startup-config: config/client-srl.cli
+
+  links:
+    - endpoints: ["rs01:eth1", "ixp-sw:eth1"]
+    - endpoints: ["client-iosxr:Gi0-0-0-1", "ixp-sw:eth2"]
+    - endpoints: ["client-frr:eth1", "ixp-sw:eth3"]
+    - endpoints: ["client-arista:eth1", "ixp-sw:eth4"]
+    - endpoints: ["client-srl:e1-1", "ixp-sw:eth5"]
