@@ -1,0 +1,54 @@
+{
+  "freeTextAnnotations": [],
+  "freeShapeAnnotations": [],
+  "trafficRateAnnotations": [],
+  "groupStyleAnnotations": [],
+  "networkNodeAnnotations": [],
+  "nodeAnnotations": [
+    {
+      "id": "TRANSIT-01",
+      "position": {
+        "x": 300,
+        "y": 80
+      }
+    },
+    {
+      "id": "PEER-01",
+      "position": {
+        "x": 620,
+        "y": 80
+      }
+    },
+    {
+      "id": "ISP-03",
+      "position": {
+        "x": 460,
+        "y": 200
+      }
+    },
+    {
+      "id": "ISP-01",
+      "position": {
+        "x": 300,
+        "y": 340
+      }
+    },
+    {
+      "id": "ISP-02",
+      "position": {
+        "x": 620,
+        "y": 340
+      }
+    },
+    {
+      "id": "CUST-01",
+      "position": {
+        "x": 460,
+        "y": 480
+      }
+    }
+  ],
+  "edgeAnnotations": [],
+  "aliasEndpointAnnotations": [],
+  "viewerSettings": {}
+}

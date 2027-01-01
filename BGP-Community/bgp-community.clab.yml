@@ -1,0 +1,74 @@
+name: BGP-Community
+prefix: ""
+
+# Topology:
+#
+#   TRANSIT-01 (AS65100)        PEER-01 (AS65200)
+#            \                    /
+#             ISP-03 (FRR)  ------      AS65000 (OSPF + iBGP full mesh)
+#            /            \
+#      ISP-01 (cEOS) --- ISP-02 (XRd)
+#            \            /
+#             CUST-01 (AS65010, dual-homed)
+
+topology:
+
+  defaults:
+    kind: linux
+
+  kinds:
+    linux:
+      image: ghcr.io/nagayon-935/network-images/frr:10.5.1
+      binds:
+        - config/daemons:/etc/frr/daemons
+        - config/vtysh.conf:/etc/frr/vtysh.conf
+    arista_ceos:
+      image: ghcr.io/nagayon-935/network-images/ceos:4.34.1F
+      env:
+        CLAB_MGMT_VRF: MGMT
+    cisco_xrd:
+      image: ghcr.io/nagayon-935/network-images/cisco_xrd:25.4.1-v1
+
+  nodes:
+    ISP-01:
+      kind: arista_ceos
+      startup-config: config/ISP-01.cfg
+    ISP-02:
+      kind: cisco_xrd
+      startup-config: config/ISP-02.cfg
+    ISP-03:
+      binds:
+        - config/ISP-03.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+    CUST-01:
+      binds:
+        - config/CUST-01.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+    TRANSIT-01:
+      binds:
+        - config/TRANSIT-01.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+    PEER-01:
+      binds:
+        - config/PEER-01.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+
+  links:
+    - endpoints: ["ISP-01:eth1", "ISP-02:Gi0-0-0-1"]
+      mtu: 1500
+    - endpoints: ["ISP-01:eth2", "ISP-03:eth1"]
+      mtu: 1500
+    - endpoints: ["ISP-02:Gi0-0-0-2", "ISP-03:eth2"]
+      mtu: 1500
+    - endpoints: ["ISP-01:eth3", "CUST-01:eth1"]
+      mtu: 1500
+    - endpoints: ["ISP-02:Gi0-0-0-3", "CUST-01:eth2"]
+      mtu: 1500
+    - endpoints: ["ISP-03:eth3", "TRANSIT-01:eth1"]
+      mtu: 1500
+    - endpoints: ["ISP-03:eth4", "PEER-01:eth1"]
+      mtu: 1500
