@@ -53,6 +53,16 @@ Zennの記事
   - **Border Gateway (BGW)**: サイト間のEVPNルート交換およびVXLANトラフィックの終端・転送を担当。
   - **DCI (Data Center Interconnect)**: BGW間を中継する外部ネットワーク。
 
+## 前提条件
+
+ホストのカーネルに `vrf` モジュールが必要です。ないと Leaf の VRF `l3vni-3000` が作られず、同一 VLAN の通信はできても、VLAN 間の通信と、サーバーと Leaf の間の BGP が動きません。
+
+```bash
+lsmod | grep -w vrf || sudo modprobe vrf
+```
+
+Ubuntu の `linux-virtual` 系カーネルには `vrf` が含まれません。`linux-image-generic` を入れると、カーネル更新時にも必要なモジュール (`linux-modules-extra`) が一緒に入ります。
+
 # EVPN/VXLAN トポロジ情報
 
 本構成は、マルチサイト対応のEVPN/VXLANネットワークであり、各Leafに一意のASNを割り当て、Route Server経由でEVPNルートを交換します。BGWにはVTEPが設定され、VXLANトンネルを通じてサイト間L2/L3通信を可能にしています。

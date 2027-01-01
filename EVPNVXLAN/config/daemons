@@ -13,7 +13,7 @@ babeld=no
 sharpd=no
 staticd=no
 pbrd=no
-bfdd=no
+bfdd=yes
 fabricd=no
 
 vtysh_enable=yes
