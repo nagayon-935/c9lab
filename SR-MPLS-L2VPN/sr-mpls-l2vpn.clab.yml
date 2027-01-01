@@ -1,0 +1,88 @@
+name: SR-MPLS-L2VPN
+prefix: ""
+
+# Topology (numbers = IS-IS metric):
+#
+#                 P-01 ---10--- P-03
+#              10/ |              | \10
+#  CE-01 -- PE-01  15            15  PE-02 -- CE-02
+#              20\ |              | /20    \
+#                 P-02 ---20--- P-04         CE-03
+#
+# PE: Cisco IOL / P: Cisco XRd
+# VLAN 100: EVPN-VPWS (E-Line)  CE-01 <-> CE-02
+# VLAN 200: EVPN (E-LAN)        CE-01, CE-02, CE-03
+
+topology:
+
+  defaults:
+    kind: cisco_xrd
+
+  kinds:
+    cisco_xrd:
+      image: ghcr.io/nagayon-935/network-images/cisco_xrd:25.4.1-v1
+    cisco_iol:
+      image: ghcr.io/nagayon-935/network-images/cisco_iol:17.16.01a
+    linux:
+      image: nicolaka/netshoot:latest
+
+  nodes:
+    PE-01:
+      kind: cisco_iol
+      startup-config: config/PE-01.partial.cfg
+    PE-02:
+      kind: cisco_iol
+      startup-config: config/PE-02.partial.cfg
+    P-01:
+      startup-config: config/P-01.cfg
+    P-02:
+      startup-config: config/P-02.cfg
+    P-03:
+      startup-config: config/P-03.cfg
+    P-04:
+      startup-config: config/P-04.cfg
+    CE-01:
+      kind: linux
+      exec:
+        - ip route del default
+        - ip link set eth1 mtu 1400
+        - ip link add link eth1 name eth1.100 type vlan id 100
+        - ip link set eth1.100 up
+        - ip addr add 10.100.0.1/24 dev eth1.100
+        - ip link add link eth1 name eth1.200 type vlan id 200
+        - ip link set eth1.200 up
+        - ip addr add 10.200.0.1/24 dev eth1.200
+    CE-02:
+      kind: linux
+      exec:
+        - ip route del default
+        - ip link set eth1 mtu 1400
+        - ip link add link eth1 name eth1.100 type vlan id 100
+        - ip link set eth1.100 up
+        - ip addr add 10.100.0.2/24 dev eth1.100
+        - ip link add link eth1 name eth1.200 type vlan id 200
+        - ip link set eth1.200 up
+        - ip addr add 10.200.0.2/24 dev eth1.200
+    CE-03:
+      kind: linux
+      exec:
+        - ip route del default
+        - ip link set eth1 mtu 1400
+        - ip link add link eth1 name eth1.200 type vlan id 200
+        - ip link set eth1.200 up
+        - ip addr add 10.200.0.3/24 dev eth1.200
+
+  links:
+    # core
+    - endpoints: ["PE-01:Ethernet0/1", "P-01:Gi0-0-0-1"]
+    - endpoints: ["PE-01:Ethernet0/2", "P-02:Gi0-0-0-1"]
+    - endpoints: ["P-01:Gi0-0-0-2", "P-02:Gi0-0-0-2"]
+    - endpoints: ["P-01:Gi0-0-0-3", "P-03:Gi0-0-0-1"]
+    - endpoints: ["P-02:Gi0-0-0-3", "P-04:Gi0-0-0-1"]
+    - endpoints: ["P-03:Gi0-0-0-2", "P-04:Gi0-0-0-2"]
+    - endpoints: ["P-03:Gi0-0-0-3", "PE-02:Ethernet0/1"]
+    - endpoints: ["P-04:Gi0-0-0-3", "PE-02:Ethernet0/2"]
+    # customers
+    - endpoints: ["PE-01:Ethernet0/3", "CE-01:eth1"]
+    - endpoints: ["PE-02:Ethernet0/3", "CE-02:eth1"]
+    - endpoints: ["PE-02:Ethernet1/0", "CE-03:eth1"]
