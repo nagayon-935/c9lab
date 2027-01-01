@@ -1,7 +1,7 @@
 # MPLS (LDP) + L3VPN ラボ
 
-Cisco IOL で、**LDP による MPLS 転送** と、その上の **L3VPN (MP-BGP VPNv4)** を確認するラボです。
-`SR-MPLS-L3VPN` とコアの物理構成が同じなので、LDP と Segment Routing の比較にも使えます。
+Cisco XRd で、**LDP による MPLS 転送** と、その上の **L3VPN (MP-BGP VPNv4)** を確認するラボです。
+`SR-MPLS-L3VPN` と OS もコアの物理構成も同じなので、LDP と Segment Routing の比較にも使えます。
 
 ## トポロジー
 
@@ -15,9 +15,9 @@ Cisco IOL で、**LDP による MPLS 転送** と、その上の **L3VPN (MP-BGP
 
 | ノード | OS | 役割 | Loopback | ラベル範囲 |
 |---|---|---|---|---|
-| PE-01 | Cisco IOL 17.16.01a | PE | 10.0.0.1 | 1000–1999 |
-| PE-02 | Cisco IOL 17.16.01a | PE | 10.0.0.2 | 2000–2999 |
-| P-01 〜 P-04 | Cisco IOL 17.16.01a | P | 10.0.0.11 〜 14 | 11000–14999（1000 刻み） |
+| PE-01 | Cisco XRd 25.4.1 | PE | 10.0.0.1 | 101000–101999 |
+| PE-02 | Cisco XRd 25.4.1 | PE | 10.0.0.2 | 102000–102999 |
+| P-01 〜 P-04 | Cisco XRd 25.4.1 | P | 10.0.0.11 〜 14 | 111000–114999（1000 刻み） |
 | CE-01 〜 CE-04 | FRR 10.5.1 | CE | — | — |
 
 ラベル範囲をルーターごとに分けているので、ラベルの値を見ればどのルーターが割り当てたか分かります。
@@ -34,8 +34,8 @@ Cisco IOL で、**LDP による MPLS 転送** と、その上の **L3VPN (MP-BGP
 
 ## プロトコル構成
 
-- **IGP**: OSPF area 0。hello は 1 秒（IOL ではリンクを落としても対向のインターフェースが Down にならないため）
-- **ラベル配布**: LDP。`mpls ldp autoconfig` で OSPF の全インターフェースに適用し、`mpls ldp sync` で LDP 確立前の経路利用を防止
+- **IGP**: OSPF area 0
+- **ラベル配布**: LDP。`mpls ldp auto-config` で OSPF の全インターフェースに適用し、`mpls ldp sync` で LDP 確立前の経路利用を防止
 - **VPN**: PE-01 と PE-02 の iBGP (AS65000) で VPNv4 を交換
 - **PE–CE**: eBGP
 
@@ -48,14 +48,12 @@ Cisco IOL で、**LDP による MPLS 転送** と、その上の **L3VPN (MP-BGP
 
 ```bash
 sudo containerlab deploy -t mpls.clab.yml
-ssh admin@PE-01                 # IOL: admin / admin
+ssh clab@PE-01                  # XRd: clab / clab@123
 docker exec -it CE-01 vtysh     # FRR
 sudo containerlab destroy -t mpls.clab.yml --cleanup
 ```
 
-起動から CE 間の疎通まで 3 分ほどかかります。IOS の BGP は、確立後しばらく（最大 2 分）best path を決めません。
-
-IOL の設定ファイル名には `.partial` が必要です。これにより、管理用の VRF、IP アドレス、SSH の設定を containerlab が補います。
+起動から CE 間の疎通まで 3〜4 分かかります。XRd の BGP は、確立後に約 2 分待ってから best path を決めます。
 
 ## 検証結果
 
@@ -64,30 +62,29 @@ IOL の設定ファイル名には `.partial` が必要です。これにより�
 CE-01 から CE-02 への ping を P-01 の入口でキャプチャした結果です。
 
 ```
-MPLS (label 11009, ttl 63) (label 2011, [S], ttl 63) IP 192.168.1.1 > 192.168.2.1: ICMP echo request
+MPLS (label 111008, ttl 63) (label 102011, [S], ttl 63) IP 192.168.1.1 > 192.168.2.1: ICMP echo request
 ```
 
-- 外側の 11009 は、P-01 が PE-02 (10.0.0.2) 宛てに割り当てた LDP ラベル
-- 内側の 2011 は、PE-02 が割り当てた VPN ラベル
+- 外側の 111008 は、P-01 が PE-02 (10.0.0.2) 宛てに割り当てた LDP ラベル
+- 内側の 102011 は、PE-02 が割り当てた VPN ラベル
 
-出口側の P-04 では、外側のラベルが外れています (PHP)。
+出口側の P-03 では、外側のラベルが外れています (PHP)。
 
 ```
-MPLS (label 2011, [S], ttl 61) IP 192.168.1.1 > 192.168.2.1: ICMP echo request
+MPLS (label 102011, [S], ttl 61) IP 192.168.1.1 > 192.168.2.1: ICMP echo request
 ```
 
 ### 2. ECMP
 
 ```
-PE-01# show ip cef vrf CUST-A 192.168.2.0 detail
-  recursive via 10.0.0.2 label 2011
-    nexthop 10.1.1.2 Ethernet0/1 label 11009
-    nexthop 10.1.2.2 Ethernet0/2 label 12009
+PE-01# show cef vrf CUST-A 192.168.2.0/24
+     next hop 10.1.1.2/32 GigabitEthernet0/0/0/1 labels imposed {111008 102011}
+     next hop 10.1.2.2/32 GigabitEthernet0/0/0/2 labels imposed {112001 102011}
 ```
 
 ### 3. VRF の分離と as-override
 
-- CE-01 から 192.168.2.1 宛ての ping は CE-02 にだけ届き、同じアドレスを持つ CE-04 には届かない
+- CE-01 から 192.168.2.1 宛ての ping は CE-02 に、CE-03 からの ping は CE-04 にだけ届く（宛先アドレスは同じ）
 - CE-03 では AS_PATH が `65000 65000` になり、自 AS (65020) が置き換わるためループ判定されない
 
 ```
@@ -97,22 +94,22 @@ CE-03# show ip bgp
 
 ### 4. 障害時の切り替え
 
-CE-01 から 0.2 秒間隔で ping しながら、P-01 の Ethernet0/1 と Ethernet0/3 を shutdown しました。
+CE-01 から 0.1 秒間隔で ping しながら、P-01 の Gi0/0/0/1 と Gi0/0/0/3 を shutdown しました。
 
 ```
-100 packets transmitted, 100 packets received, 0% packet loss
+100 packets transmitted, 99 packets received, 1% packet loss
 ```
 
 ## 確認コマンド
 
 ```bash
-show ip ospf neighbor
-show mpls ldp neighbor
+show ospf neighbor
+show mpls ldp neighbor brief
 show mpls ldp igp sync
-show mpls forwarding-table
-show bgp vpnv4 unicast all
-show ip route vrf CUST-A
-show ip cef vrf CUST-A 192.168.2.0 detail
+show mpls forwarding
+show bgp vpnv4 unicast
+show route vrf CUST-A
+show cef vrf CUST-A 192.168.2.0/24
 ```
 
 ```bash
@@ -123,5 +120,4 @@ docker exec CE-03 ping -I 192.168.1.1 192.168.2.1
 
 ## 参考資料
 
-- [containerlab: Cisco IOL](https://containerlab.dev/manual/kinds/cisco_iol/)
-- [Cisco: MPLS Virtual Private Networks (IOS XE)](https://cisco.com/en/US/docs/ios-xml/ios/mp_l3_vpns/configuration/xe-3s/mp-cfg-layer3-vpn.html)
+- [containerlab: Cisco XRd](https://containerlab.dev/manual/kinds/xrd)
