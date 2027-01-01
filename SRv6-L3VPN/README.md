@@ -19,7 +19,7 @@
 
 | ノード名 | 種類 | イメージ | 説明 |
 |-----------|------|-------|-------------|
-| RT-01 ～ RT-09 | cisco_xrd | `ghcr.io/nagayon-935/network-images/cisco_xrd:25.2.2-v1` | コア/PE ルーター |
+| RT-01 ～ RT-09 | cisco_xrd | `ghcr.io/nagayon-935/network-images/cisco_xrd:25.4.1-v1` | コア/PE ルーター |
 | SV-01 | linux | `nicolaka/netshoot:latest` | カスタマーホスト A (100.100.100.1/24) |
 | SV-02 | linux | `nicolaka/netshoot:latest` | カスタマーホスト B (200.200.200.1/24) |
 
@@ -121,10 +121,10 @@ show segment-routing traffic-eng policy name DRAW_J57_POLICY detail
 SV-01 から SV-02 への通信を確認します。
 ```bash
 # SV-01 から SV-02 (200.200.200.1) への ping
-docker exec -it clab-SRv6-TE_uSID_L3VPN-SV-01 ping 200.200.200.1
+docker exec -it SV-01 ping 200.200.200.1
 
 # 経路の確認 (traceroute)
-docker exec -it clab-SRv6-TE_uSID_L3VPN-SV-01 traceroute 200.200.200.1
+docker exec -it SV-01 traceroute 200.200.200.1
 ```
 
 ## 使用方法

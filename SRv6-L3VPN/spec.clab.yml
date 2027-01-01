@@ -8,7 +8,7 @@ topology:
 
   kinds:
     cisco_xrd:
-      image: ghcr.io/nagayon-935/network-images/cisco_xrd:25.2.2-v1
+      image: ghcr.io/nagayon-935/network-images/cisco_xrd:25.4.1-v1
     linux:
       image: nicolaka/netshoot:latest
 
