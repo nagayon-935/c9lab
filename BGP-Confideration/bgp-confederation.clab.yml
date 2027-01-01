@@ -1,0 +1,78 @@
+name: BGP-Confederation
+prefix: ""
+
+# Topology:
+#
+#                 +--------- confederation AS65000 ----------+
+#                 |  sub-AS 65001   65002         65003       |
+#  EXT-01 ------- | R-01 -- R-02 -- R-03 -- R-04 -- R-05      | ------- EXT-02
+#  (AS65100)      | cEOS    cEOS    FRR     FRR    XRd        |       (AS65200)
+#                 |   +-------------------------------+       |
+#                 +-------------------------------------------+
+#
+# R-01 -- R-05 is the second inter-sub-AS link. IGP: OSPF area 0 on all of AS65000.
+
+topology:
+
+  defaults:
+    kind: linux
+
+  kinds:
+    linux:
+      image: ghcr.io/nagayon-935/network-images/frr:10.5.1
+      binds:
+        - config/daemons:/etc/frr/daemons
+        - config/vtysh.conf:/etc/frr/vtysh.conf
+    arista_ceos:
+      image: ghcr.io/nagayon-935/network-images/ceos:4.34.1F
+      env:
+        CLAB_MGMT_VRF: MGMT
+    cisco_xrd:
+      image: ghcr.io/nagayon-935/network-images/cisco_xrd:25.4.1-v1
+
+  nodes:
+    R-01:
+      kind: arista_ceos
+      startup-config: config/R-01.cfg
+    R-02:
+      kind: arista_ceos
+      startup-config: config/R-02.cfg
+    R-03:
+      binds:
+        - config/R-03.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+    R-04:
+      binds:
+        - config/R-04.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+    R-05:
+      kind: cisco_xrd
+      startup-config: config/R-05.cfg
+    EXT-01:
+      binds:
+        - config/EXT-01.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+    EXT-02:
+      binds:
+        - config/EXT-02.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+
+  links:
+    - endpoints: ["R-01:eth1", "R-02:eth1"]
+      mtu: 1500
+    - endpoints: ["R-02:eth2", "R-03:eth1"]
+      mtu: 1500
+    - endpoints: ["R-03:eth2", "R-04:eth1"]
+      mtu: 1500
+    - endpoints: ["R-04:eth2", "R-05:Gi0-0-0-1"]
+      mtu: 1500
+    - endpoints: ["R-01:eth2", "R-05:Gi0-0-0-2"]
+      mtu: 1500
+    - endpoints: ["EXT-01:eth1", "R-01:eth3"]
+      mtu: 1500
+    - endpoints: ["EXT-02:eth1", "R-05:Gi0-0-0-3"]
+      mtu: 1500
