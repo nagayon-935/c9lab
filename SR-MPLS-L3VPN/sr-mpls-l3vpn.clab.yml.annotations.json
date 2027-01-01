@@ -1,0 +1,82 @@
+{
+  "freeTextAnnotations": [],
+  "freeShapeAnnotations": [],
+  "trafficRateAnnotations": [],
+  "groupStyleAnnotations": [],
+  "networkNodeAnnotations": [],
+  "nodeAnnotations": [
+    {
+      "id": "PE-01",
+      "position": {
+        "x": 260,
+        "y": 300
+      }
+    },
+    {
+      "id": "PE-02",
+      "position": {
+        "x": 760,
+        "y": 300
+      }
+    },
+    {
+      "id": "P-01",
+      "position": {
+        "x": 420,
+        "y": 200
+      }
+    },
+    {
+      "id": "P-02",
+      "position": {
+        "x": 420,
+        "y": 400
+      }
+    },
+    {
+      "id": "P-03",
+      "position": {
+        "x": 600,
+        "y": 200
+      }
+    },
+    {
+      "id": "P-04",
+      "position": {
+        "x": 600,
+        "y": 400
+      }
+    },
+    {
+      "id": "CE-01",
+      "position": {
+        "x": 100,
+        "y": 220
+      }
+    },
+    {
+      "id": "CE-02",
+      "position": {
+        "x": 920,
+        "y": 220
+      }
+    },
+    {
+      "id": "CE-03",
+      "position": {
+        "x": 100,
+        "y": 380
+      }
+    },
+    {
+      "id": "CE-04",
+      "position": {
+        "x": 920,
+        "y": 380
+      }
+    }
+  ],
+  "edgeAnnotations": [],
+  "aliasEndpointAnnotations": [],
+  "viewerSettings": {}
+}

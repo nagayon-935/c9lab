@@ -1,0 +1,85 @@
+name: SR-MPLS-L3VPN
+prefix: ""
+
+# Topology (numbers = IS-IS metric):
+#
+#  CE-01 (CUST-A) --+      P-01 ---10--- P-03      +-- CE-02 (CUST-A)
+#                    \  10/ |              | \10  /
+#                     PE-01 15             15  PE-02
+#                    /  20\ |              | /20  \
+#  CE-03 (CUST-B) --+      P-02 ---20--- P-04      +-- CE-04 (CUST-B)
+#
+# CUST-A: IGP shortest path  PE-01 -> P-01 -> P-03 -> PE-02
+# CUST-B: SR-TE policy (color 100)  PE-01 -> P-02 -> P-04 -> PE-02
+
+topology:
+
+  defaults:
+    kind: cisco_xrd
+
+  kinds:
+    cisco_xrd:
+      image: ghcr.io/nagayon-935/network-images/cisco_xrd:25.4.1-v1
+    linux:
+      image: ghcr.io/nagayon-935/network-images/frr:10.5.1
+      binds:
+        - config/daemons:/etc/frr/daemons
+        - config/vtysh.conf:/etc/frr/vtysh.conf
+
+  nodes:
+    PE-01:
+      startup-config: config/PE-01.cfg
+    PE-02:
+      startup-config: config/PE-02.cfg
+    P-01:
+      startup-config: config/P-01.cfg
+    P-02:
+      startup-config: config/P-02.cfg
+    P-03:
+      startup-config: config/P-03.cfg
+    P-04:
+      startup-config: config/P-04.cfg
+    CE-01:
+      kind: linux
+      binds:
+        - config/CE-01.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+    CE-02:
+      kind: linux
+      binds:
+        - config/CE-02.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+    CE-03:
+      kind: linux
+      binds:
+        - config/CE-03.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+    CE-04:
+      kind: linux
+      binds:
+        - config/CE-04.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+
+  links:
+    # core
+    - endpoints: ["PE-01:Gi0-0-0-1", "P-01:Gi0-0-0-1"]
+    - endpoints: ["PE-01:Gi0-0-0-2", "P-02:Gi0-0-0-1"]
+    - endpoints: ["P-01:Gi0-0-0-2", "P-02:Gi0-0-0-2"]
+    - endpoints: ["P-01:Gi0-0-0-3", "P-03:Gi0-0-0-1"]
+    - endpoints: ["P-02:Gi0-0-0-3", "P-04:Gi0-0-0-1"]
+    - endpoints: ["P-03:Gi0-0-0-2", "P-04:Gi0-0-0-2"]
+    - endpoints: ["P-03:Gi0-0-0-3", "PE-02:Gi0-0-0-1"]
+    - endpoints: ["P-04:Gi0-0-0-3", "PE-02:Gi0-0-0-2"]
+    # customers
+    - endpoints: ["PE-01:Gi0-0-0-3", "CE-01:eth1"]
+      mtu: 1500
+    - endpoints: ["PE-02:Gi0-0-0-3", "CE-02:eth1"]
+      mtu: 1500
+    - endpoints: ["PE-01:Gi0-0-0-4", "CE-03:eth1"]
+      mtu: 1500
+    - endpoints: ["PE-02:Gi0-0-0-4", "CE-04:eth1"]
+      mtu: 1500
