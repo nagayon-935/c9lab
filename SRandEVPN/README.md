@@ -72,8 +72,8 @@ EVPN VXLAN ドメイン（Arista cEOS + Juniper vJunos）と SRv6 ドメイン�
 
 | ノード | 管理 IP | Loopback | AS | 役割 |
 |--------|---------|----------|----|------|
-| spine-01 | 172.20.20.10 | 10.3.2.1 | 65320 | EVPN RR / L3 GW (vrf-team01) |
-| spine-02 | 172.20.20.12 | 10.3.2.2 | 65320 | EVPN RR / L3 GW (vrf-team02) |
+| spine-01 | 172.20.20.10 | 10.3.2.1 | 65320 | EVPN RR / L3 GW（vrf-team01 / vrf-team02、Anycast GW） |
+| spine-02 | 172.20.20.12 | 10.3.2.2 | 65320 | EVPN RR / L3 GW（vrf-team01 / vrf-team02、Anycast GW） |
 
 #### Arista cEOS（リーフ）
 
@@ -179,13 +179,21 @@ VLAN 1103 / 1203 は EVPN VXLAN ファブリック上に存在せず、SRv6 側 
 ### ドメイン間連携（ce-01 ↔ spine-01/02）
 
 ```
-VRF-TEAM01:  ce-01 (Gi0/0/0/2, 10.3.0.1/24) ↔ spine-01 (ge-0/0/0, 10.3.0.2/24)
-VRF-TEAM02:  ce-01 (Gi0/0/0/3, 10.3.10.1/24) ↔ spine-02 (ge-0/0/0, 10.3.10.2/24)
+VRF-TEAM01 (VLAN 1100):
+  ce-01 (Gi0/0/0/2.1100, 10.3.0.1/24)  ↔ spine-01 (ge-0/0/0.1100, 10.3.0.2/24)
+  ce-01 (Gi0/0/0/3.1100, 10.3.1.1/24)  ↔ spine-02 (ge-0/0/0.1100, 10.3.1.2/24)
+VRF-TEAM02 (VLAN 1200):
+  ce-01 (Gi0/0/0/2.1200, 10.3.11.1/24) ↔ spine-01 (ge-0/0/0.1200, 10.3.11.2/24)
+  ce-01 (Gi0/0/0/3.1200, 10.3.10.1/24) ↔ spine-02 (ge-0/0/0.1200, 10.3.10.2/24)
 
 eBGP (ce-01 AS65000 ↔ spine AS65320) で以下を交換:
   spine → ce-01: 192.168.0.0/24, 192.168.1.0/24, 192.168.2.0/24
   ce-01 → spine: 192.168.3.0/24 (sv-07/sv-08 のサブネット)
 ```
+
+サーバーの GW（`.254`）は両スパインの Anycast GW で、どちらに届くかは通信ごとに変わります。
+そのため、両スパインが両 VRF の eBGP を ce-01 と張り、どちらに届いても sv-07 / sv-08 へ転送できるようにしています。
+片方のスパインが落ちても通信は続きます。スパインが復帰するときは、経路が揃うまでの数十秒間、一部の通信が途切れます。
 
 VRF の RT（Route Target）をスパインと XRd 側で統一することで自動インポート：
 - vrf-team01 / VRF-TEAM01: `target:65320:1100`
@@ -370,8 +378,8 @@ SRandEVPN/
     ├── ce-01.cfg          # Cisco XRd: CE / EVPN-SRv6 境界
     ├── ce-02.cfg          # Cisco XRd: CE / sv-07 収容 (VRF-TEAM01)
     ├── ce-03.cfg          # Cisco XRd: CE / sv-08 収容 (VRF-TEAM02)
-    ├── spine-01.cfg       # Juniper vJunos: スパイン (vrf-team01 担当)
-    ├── spine-02.cfg       # Juniper vJunos: スパイン (vrf-team02 担当)
+    ├── spine-01.cfg       # Juniper vJunos: スパイン (vrf-team01 / vrf-team02)
+    ├── spine-02.cfg       # Juniper vJunos: スパイン (vrf-team01 / vrf-team02)
     ├── leaf-01.cfg        # Arista cEOS: VLAN 1100
     ├── leaf-02.cfg        # Arista cEOS: VLAN 1200/1201/1202
     ├── leaf-03.cfg        # Arista cEOS: VLAN 1101/1201
