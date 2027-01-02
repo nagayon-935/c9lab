@@ -1,6 +1,6 @@
 # SRv6 TI-LFA + Flex-Algo ラボ
 
-Cisco XRd を使用した **SRv6 uSID**、**TI-LFA (Topology Independent Loop-Free Alternates)**、**Flex-Algo 128 (遅延ベースルーティング)** のデモンストレーションラボ。
+Cisco XRd 25.2.2 を使用した **SRv6 uSID**、**TI-LFA (Topology Independent Loop-Free Alternates)**、**Flex-Algo 128 (遅延ベースルーティング)** のデモンストレーションラボ。
 
 ## トポロジー
 
@@ -34,10 +34,15 @@ TI-LFA は上パス障害時に下パスへ瞬時切替 (FIB にバックアッ�
 | RT-04 | P  | 4:4:4::4/128 | cafe:0:4::/48 | cafe:80:4::/48 |
 | RT-05 | P  | 5:5:5::5/128 | cafe:0:5::/48 | cafe:80:5::/48 |
 | RT-06 | PE | 6:6:6::6/128 | cafe:0:6::/48 | cafe:80:6::/48 |
-| CE-01 | CE (CUST-A) | — | 100.0.1.1/24 | — |
-| CE-02 | CE (CUST-A) | — | 100.0.6.1/24 | — |
-| CE-03 | CE (CUST-B) | — | — | 100.0.11.1/24 |
-| CE-04 | CE (CUST-B) | — | — | 100.0.16.1/24 |
+
+CE は Linux (netshoot) です。
+
+| ノード | VRF | アドレス | 接続先 |
+|---|---|---|---|
+| CE-01 | CUST-A | 100.0.1.1/24 | RT-01 (100.0.1.254) |
+| CE-02 | CUST-A | 100.0.6.1/24 | RT-06 (100.0.6.254) |
+| CE-03 | CUST-B | 100.0.11.1/24 | RT-01 (100.0.11.254) |
+| CE-04 | CUST-B | 100.0.16.1/24 | RT-06 (100.0.16.254) |
 
 ## リンク・メトリック設計
 
@@ -165,6 +170,7 @@ cafe:80:1:e004::    uDT4           'CUST-B'              bgp-65100
 ```
 
 CUST-A の uDT4 SID は ALGO0 ロケータ、CUST-B の uDT4 SID は ALGO128 ロケータから割り当てられる。
+uA の `e000` 〜 `e003` がどのインターフェースに付くかは、起動のたびに変わることがある。
 
 ### 7. L3VPN SRv6 CEF
 
@@ -316,8 +322,10 @@ sudo containerlab deploy -t spec.clab.yml
 ssh clab@RT-01   # password: clab@123
 
 # 削除
-sudo containerlab destroy -t spec.clab.yml
+sudo containerlab destroy -t spec.clab.yml --cleanup
 ```
+
+起動から CE 間の疎通まで 3〜4 分かかる。
 
 ## 注意事項
 

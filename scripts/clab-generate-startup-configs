@@ -1,4 +1,4 @@
-#!/usr/bin/ python3
+#!/usr/bin/env python3
 import argparse
 import difflib
 import glob
@@ -52,6 +52,14 @@ def resolve_startup_path(topo_dir, startup_path):
     return os.path.join(topo_dir, startup_path)
 
 
+def resolve_kind(data, info):
+    """Node kind, falling back to its group and then topology.defaults."""
+    topology = data["topology"]
+    group = (topology.get("groups") or {}).get(info.get("group")) or {}
+    defaults = topology.get("defaults") or {}
+    return info.get("kind") or group.get("kind") or defaults.get("kind")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Replace startup-config files with saved configs",
@@ -100,7 +108,9 @@ def main():
     failures = []
     modified = False
     for node, info in nodes.items():
-        kind = info.get("kind")
+        if info is None:
+            info = nodes[node] = {}
+        kind = resolve_kind(data, info)
         if kind in {"bridge", "linux"}:
             print(f"[skip] {node}: kind '{kind}'")
             continue

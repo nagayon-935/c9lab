@@ -1,7 +1,7 @@
 # SRv6-L2VPN Lab
 
 SRv6(Segment Routing over IPv6)を用いたL2VPNの構成検証用リポジトリです。
-Cisco(XRD)およびJuniper(vJunos)を用いたトポロジーが含まれています。
+Cisco(XRd)を用いたものと、Juniper(vJunos-router)とArista(cEOS)を組み合わせたトポロジーが含まれています。
 
 ## L2VPN サービス種別
 
@@ -18,19 +18,19 @@ SRv6を用いたL2VPNには、主に以下の2つのサービス種別があり�
 
 ## 構成
 
-- **[Cisco/](./Cisco/)**: Cisco XRDを用いたSRv6 L2VPN (E-LINE/VPWS) の検証。
-- **[Juniper/](./Juniper/)**: Juniper vJunosを用いたSRv6 L2VPN (E-LAN/EVPN) の検証。
+- **[Cisco/](./Cisco/)**: Cisco XRdを用いたSRv6 L2VPN (E-LINE/VPWS) の検証。
+- **[Juniper/](./Juniper/)**: Juniper vJunos-router (PE) とArista cEOS (P、CE) を用いたSRv6 L2VPN (E-LAN/EVPN) の検証。
 
 ## 実行方法
 
 [Containerlab](https://containerlab.dev/)が必要です。
 
 ```bash
-# Ciscoラボ
+# Ciscoラボ（SRv6-L2VPN/ から実行）
 cd Cisco
 sudo containerlab deploy -t spec.clab.yml
 
-# Juniperラボ
+# Juniperラボ（SRv6-L2VPN/ から実行）
 cd Juniper
 sudo containerlab deploy -t spec.clab.yml
 ```

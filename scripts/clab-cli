@@ -1,4 +1,4 @@
-#!/usr/bin/ bash
+#!/usr/bin/env bash
 
 # Usage: clab-cli <node-name> [shell]
 

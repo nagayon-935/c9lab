@@ -1,4 +1,4 @@
-#!/usr/bin/ python3
+#!/usr/bin/env python3
 import argparse
 import datetime
 import glob
@@ -17,7 +17,7 @@ KIND_COMMAND = {
     "cisco_csr1000v": "terminal length 0\nshow running-config",
     "cisco_n9kv": "terminal length 0\nshow running-config",
     "cisco_iol": "terminal length 0\nshow running-config",
-    "arista_ceos": "terminal length 0\nshow running-config",
+    "arista_ceos": "enable\nshow running-config | no-more",
     "juniper_crpd": "show configuration | display set | no-more",
     "juniper_vmx": "show configuration | display set | no-more",
     "juniper_vsrx": "show configuration | display set | no-more",
@@ -54,12 +54,26 @@ def load_topology(path):
     return data
 
 
+def resolve_kind(data, info):
+    """Node kind, falling back to its group and then topology.defaults."""
+    topology = data["topology"]
+    group = (topology.get("groups") or {}).get(info.get("group")) or {}
+    defaults = topology.get("defaults") or {}
+    return info.get("kind") or group.get("kind") or defaults.get("kind")
+
+
 def clean_output(text):
     lines = []
     for line in text.replace("\r", "").splitlines():
         if line.startswith("Connection to "):
             continue
         if line.startswith("Warning: Permanently added "):
+            continue
+        # Drop the prompt and command echo that -tt produces on Arista EOS.
+        stripped = line.strip()
+        if stripped.endswith("#") or stripped.endswith(">"):
+            continue
+        if stripped.startswith("> ") or stripped.startswith("# "):
             continue
         lines.append(line)
     return "\n".join(lines).rstrip() + "\n"
@@ -182,7 +196,8 @@ def main():
 
     failures = []
     for node, info in nodes.items():
-        kind = info.get("kind")
+        info = info or {}
+        kind = resolve_kind(data, info)
         cmd = KIND_COMMAND.get(kind)
         if not cmd:
             print(f"[skip] {node}: unsupported kind '{kind}'", file=sys.stderr)
@@ -200,7 +215,7 @@ def main():
         result = run_ssh(ssh_cmd, password)
         if result.returncode != 0:
             print(
-                f"[error] ssh failed for {node} ({ssh_target}): {result.stderr.strip()}",
+                f"[error] ssh failed for {node} ({ssh_target}): {result.stderr.strip() or clean_output(result.stdout).strip()[-200:]}",
                 file=sys.stderr,
             )
             failures.append(node)

@@ -4,11 +4,17 @@
 
 ## セットアップ
 
-リポジトリルートで一度 source することで、以降はどのディレクトリからでもスクリプト名だけで実行できます。
+リポジトリルートで一度 source すると、`scripts/` が PATH に入り、どのディレクトリからでもスクリプト名だけで実行できます。
 
 ```bash
 source scripts/clab-env-source
 ```
+
+`.env`（イメージ名などの環境変数）は Git の管理外です。ないと `env file not found` と表示されますが、PATH の追加は済んでいます。
+
+必要なもの: Python 3 と PyYAML。`clab-exec-all` と `clab-cli` は `sudo docker` を使います。
+
+ラボを操作するスクリプトは、ラボのフォルダ (`*.clab.yml` がある場所) で実行します。例外は `clab-test-run` で、場所を `--root` で指定します。監視付きのラボのように `*.clab.yml` が複数あるときは、設定管理のスクリプトに `--topo` が必要です。ノード名をそのまま接続先に使うので、`prefix: ""` のラボだけが対象です。`prefix` のない `SRv6-L2VPN/Juniper` では使えません。
 
 ---
 
@@ -30,13 +36,15 @@ clab-exec-all --kind linux="uptime" --kind cisco_xrd="show version"
 # ノード名でフィルタ (正規表現)
 clab-exec-all --filter "RT-L" bgp-summary
 
-# リテラルコマンドをそのまま実行 (linux ノードのみ有効)
-clab-exec-all "ping -c 1 10.1.254.1"
+# エイリアス以外のコマンドは、全ノードにそのまま送る (対象は --filter で絞る)
+clab-exec-all --filter "SV-" "ping -c 1 10.1.254.1"
 ```
+
+linux 以外のノードには SSH の公開鍵認証で接続します。パスワードは使わないので、鍵を登録していないノードは `Permission denied` か `SSH Timeout` になります。
 
 #### `clab-cli`
 指定したノードにインタラクティブ接続します。
-FRR ノードなら自動的に `vtysh` を起動し、それ以外は `bash` や SSH ログインを試みます。
+linux ノードでは、`vtysh` があれば `vtysh`、なければ `bash` を開きます。それ以外のノードには SSH で接続します (パスワードは手入力)。
 
 ```bash
 # ノードに接続
@@ -100,7 +108,8 @@ clab-generate-startup-configs --write-topo-yes
 ### 3. テスト・検証
 
 #### `clab-test-run`
-`test.yml` に定義されたテストケースを再帰的に検索して実行し、結果をレポートします。
+`test.yml`（または `*.test.yml`）に定義されたテストケースを再帰的に検索して実行し、結果をレポートします。
+このリポジトリにはまだテストファイルがないので、`tests:` の一覧を自分で作る必要があります。下の `EVPNVXLAN/test.yml` は例です。
 
 ```bash
 # 指定ディレクトリ以下の test.yml を再帰的に実行
@@ -122,16 +131,17 @@ clab-test-run --root EVPNVXLAN/ --detail
 
 #### `pcap.sh`
 指定したノードのインターフェースでパケットキャプチャを実行し、ローカルの Wireshark で表示します。
+macOS の手元の PC で実行します (Wireshark のパスは `/Applications/Wireshark.app` で固定)。ラボを動かすホストには、SSH 接続と `tshark` が必要です。
 
 ```bash
 # 基本的な使い方
 pcap.sh <containerlab-host> <container-name> <interface-name>
 
 # 例
-pcap.sh clab-host clab-EVPNVXLAN-RT-L-X-01 eth1
+pcap.sh clab-host RT-L-X-01 eth1
 
 # 複数インターフェースをカンマ区切りで指定
-pcap.sh clab-host clab-EVPNVXLAN-RT-L-X-01 eth1,eth2
+pcap.sh clab-host RT-L-X-01 eth1,eth2
 ```
 
 #### `clab-env-source`
@@ -149,9 +159,9 @@ source scripts/clab-env-source -f custom.env
 
 ## クイックリファレンス (clab-exec-all エイリアス)
 
-以下のエイリアスは `clab-exec-all` で直接使用でき、機種ごとのコマンドに自動変換されます。
+以下のエイリアスは `clab-exec-all` で直接使用でき、機種ごとのコマンドに自動変換されます。表にない機種 (Cisco IOL、Nokia SR Linux など) はスキップします。
 
-| エイリアス | linux (FRR) | Cisco XRD | Arista cEOS | Juniper vJunos |
+| エイリアス | linux (FRR) | Cisco XRd | Arista cEOS | Juniper vJunos |
 | :--- | :--- | :--- | :--- | :--- |
 | `bgp-summary` | `show ip bgp summary` | `show bgp summary` | `show ip bgp summary` | `show bgp summary` |
 | `ip-route` | `ip route` | `show route` | `show ip route` | `show route` |
@@ -159,7 +169,7 @@ source scripts/clab-env-source -f custom.env
 
 ---
 
-各スクリプトの全オプションは `--help` で確認できます。
+Python のスクリプトの全オプションは `--help` で確認できます (`clab-cli` と `pcap.sh` にはありません)。
 
 ```bash
 clab-exec-all --help

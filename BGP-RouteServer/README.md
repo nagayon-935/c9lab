@@ -6,19 +6,21 @@ The primary roles of the Route Server are:
 1. **AS-Path Transparency:** The Route Server does not prepend its own Autonomous System Number (ASN) to the BGP `AS_PATH` attribute.
 2. **Next-Hop Transparency:** The Route Server does not modify the BGP `NEXT_HOP` attribute of advertised routes, meaning routes forwarded to other clients retain the original client's next-hop IP.
 
+EOS 4.34.1F has no `route-server-client` command, so `config/rs01.cfg` uses `as-path prepend-own disabled` and `next-hop-unchanged` on both peer groups.
+
 ---
 
 ## Peering LAN & AS Allocations
 
-All routers are connected to a shared L2 segment emulated by a Linux container acting as a Layer 2 Switch (`ixp-sw`) running a Linux bridge. Peering is done on the subnet `192.168.100.0/24` (IPv4) and `2001:db8:100::/64` (IPv6).
+All routers are connected to a shared L2 segment emulated by a Linux container acting as a Layer 2 Switch (`ixp-sw`, netshoot) running a Linux bridge. Peering is done on the subnet `192.168.100.0/24` (IPv4) and `2001:db8:100::/64` (IPv6).
 
 | Node Name | Node Type (OS) | Peering IP (IPv4) | Peering IP (IPv6) | ASN | Loopback (IPv4) | Loopback (IPv6) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **rs01** | Arista (cEOS) | `192.168.100.254` | `2001:db8:100::254` | `65000` | `10.0.0.254` | `fc00:0::254` |
-| **client-iosxr** | Cisco (IOS-XR) | `192.168.100.1` | `2001:db8:100::1` | `65001` | `10.0.0.1` | `fc00:0::1` |
-| **client-frr** | FRRouting (FRR) | `192.168.100.2` | `2001:db8:100::2` | `65002` | `10.0.0.2` | `fc00:0::2` |
-| **client-arista**| Arista (cEOS) | `192.168.100.3` | `2001:db8:100::3` | `65003` | `10.0.0.3` | `fc00:0::3` |
-| **client-srl** | Nokia (SR-Linux)| `192.168.100.4` | `2001:db8:100::4` | `65004` | `10.0.0.4` | `fc00:0::4` |
+| **rs01** | Arista (cEOS 4.34.1F) | `192.168.100.254` | `2001:db8:100::254` | `65000` | `10.0.0.254` | `fc00:0::254` |
+| **client-iosxr** | Cisco (XRd 25.4.1) | `192.168.100.1` | `2001:db8:100::1` | `65001` | `10.0.0.1` | `fc00:0::1` |
+| **client-frr** | FRRouting (FRR 10.5.1) | `192.168.100.2` | `2001:db8:100::2` | `65002` | `10.0.0.2` | `fc00:0::2` |
+| **client-arista**| Arista (cEOS 4.34.1F) | `192.168.100.3` | `2001:db8:100::3` | `65003` | `10.0.0.3` | `fc00:0::3` |
+| **client-srl** | Nokia (SR Linux 26.3.1)| `192.168.100.4` | `2001:db8:100::4` | `65004` | `10.0.0.4` | `fc00:0::4` |
 
 ---
 
@@ -40,7 +42,9 @@ sudo containerlab destroy -t bgp-routeserver.clab.yml --cleanup
 
 ## 2. Verification Steps
 
-Once deployed, the routers will exchange BGP updates. You can execute commands inside the container namespaces to verify the routing status.
+Once deployed, the routers will exchange BGP updates. The topology sets `prefix: ""`, so container names are the node names as written (`rs01`, `client-frr`, ...).
+
+`client-iosxr` takes a few minutes: XRd boots slowly and waits about 2 minutes after the session comes up before it advertises routes.
 
 ### A. Check Peering Status on Route Server (`rs01`)
 
@@ -48,15 +52,15 @@ Verify that the Route Server has successfully established BGP sessions with all 
 
 **IPv4 Peering Status:**
 ```bash
-docker exec -it clab-bgp-routeserver-rs01 Cli -c "show ip bgp summary"
+docker exec -it rs01 Cli -c "show ip bgp summary"
 ```
 
 **IPv6 Peering Status:**
 ```bash
-docker exec -it clab-bgp-routeserver-rs01 Cli -c "show ipv6 bgp summary"
+docker exec -it rs01 Cli -c "show ipv6 bgp summary"
 ```
 
-*Expected output: You should see 4 active peerings with state `Established` for both IPv4 and IPv6.*
+*Expected output: You should see 4 active peerings with state `Estab` for both IPv4 and IPv6.*
 
 ---
 
@@ -67,7 +71,7 @@ To confirm the Route Server functions correctly, inspect the routing table of on
 #### IPv4 Verification
 Check the IPv4 BGP table on `client-arista`:
 ```bash
-docker exec -it clab-bgp-routeserver-client-arista Cli -c "show ip bgp"
+docker exec -it client-arista Cli -c "show ip bgp"
 ```
 
 *Observe the routes for the other clients:*
@@ -81,11 +85,11 @@ docker exec -it clab-bgp-routeserver-client-arista Cli -c "show ip bgp"
 #### IPv6 Verification
 Check the IPv6 BGP table on `client-arista`:
 ```bash
-docker exec -it clab-bgp-routeserver-client-arista Cli -c "show ipv6 bgp"
+docker exec -it client-arista Cli -c "show ipv6 bgp"
 ```
 
 *Expected results:*
-* For `fc00:0::1/128` (from `client-iosxr`): Next Hop is `2001:db8:100::1`, AS Path is `65001`.
+* For `fc00:0::1/128` (from `client-iosxr`, shown as `fc00::1/128`): Next Hop is `2001:db8:100::1`, AS Path is `65001` (the Route Server ASN `65000` is **not** prepended).
 
 ---
 
@@ -107,10 +111,10 @@ From any client, you should be able to ping the loopbacks of other clients. For 
 
 **IPv4 Ping:**
 ```bash
-docker exec -it clab-bgp-routeserver-client-frr ping -c 3 10.0.0.1
+docker exec -it client-frr ping -c 3 10.0.0.1
 ```
 
 **IPv6 Ping:**
 ```bash
-docker exec -it clab-bgp-routeserver-client-frr ping6 -c 3 fc00:0::1
+docker exec -it client-frr ping6 -c 3 fc00:0::1
 ```
