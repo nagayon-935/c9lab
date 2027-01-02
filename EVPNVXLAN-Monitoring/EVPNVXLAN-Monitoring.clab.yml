@@ -1,0 +1,241 @@
+name: EVPNVXLAN-Monitoring
+prefix: ''
+
+mgmt:
+  network: evpnvxlan-monitoring
+  ipv4-subnet: 172.20.30.0/24
+
+topology:
+
+  defaults:
+    kind: linux
+
+  kinds:
+    arista_ceos:
+      image: ghcr.io/nagayon-935/network-images/ceos:4.34.1F
+      env:
+        CLAB_MGMT_VRF: MGMT
+      binds:
+        - config/rsyslog-no-pidfile.conf:/etc/systemd/system/rsyslog.service.d/10-lab.conf:ro
+
+  groups:
+    # サーバー役の Linux (FRR)
+    server:
+      image: ghcr.io/nagayon-935/network-images/frr:10.5.1
+      binds:
+        - config/daemons:/etc/frr/daemons
+        - config/vtysh.conf:/etc/frr/vtysh.conf
+
+  nodes:
+
+    ### DCI ###
+    RT-DCI-01:
+      kind: arista_ceos
+      startup-config: config/RT-DCI-01.cfg
+
+    RT-DCI-02:
+      kind: arista_ceos
+      startup-config: config/RT-DCI-02.cfg
+
+    RT-DCI-03:
+      kind: arista_ceos
+      startup-config: config/RT-DCI-03.cfg
+
+    ### BGW ###
+    RT-BGW-01:
+      kind: arista_ceos
+      startup-config: config/RT-BGW-01.cfg
+
+    RT-BGW-02:
+      kind: arista_ceos
+      startup-config: config/RT-BGW-02.cfg
+
+    ### SPINE ###
+    RT-S-X-01:
+      kind: arista_ceos
+      startup-config: config/RT-S-X-01.cfg
+
+    RT-S-X-02:
+      kind: arista_ceos
+      startup-config: config/RT-S-X-02.cfg
+
+    RT-S-Y-01:
+      kind: arista_ceos
+      startup-config: config/RT-S-Y-01.cfg
+
+    RT-S-Y-02:
+      kind: arista_ceos
+      startup-config: config/RT-S-Y-02.cfg
+
+    ### LEAF ###
+    RT-L-X-01:
+      kind: arista_ceos
+      startup-config: config/RT-L-X-01.cfg
+
+    RT-L-X-02:
+      kind: arista_ceos
+      startup-config: config/RT-L-X-02.cfg
+
+    RT-L-X-03:
+      kind: arista_ceos
+      startup-config: config/RT-L-X-03.cfg
+
+    RT-L-X-04:
+      kind: arista_ceos
+      startup-config: config/RT-L-X-04.cfg
+
+    RT-L-Y-01:
+      kind: arista_ceos
+      startup-config: config/RT-L-Y-01.cfg
+
+    RT-L-Y-02:
+      kind: arista_ceos
+      startup-config: config/RT-L-Y-02.cfg
+
+    RT-L-Y-03:
+      kind: arista_ceos
+      startup-config: config/RT-L-Y-03.cfg
+
+    RT-L-Y-04:
+      kind: arista_ceos
+      startup-config: config/RT-L-Y-04.cfg
+
+
+    ### Client ###
+    SV-01:
+      group: server
+      binds:
+        - config/SV-01.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+        - ip addr del 127.0.0.1/8 dev lo
+        - ip link add link eth1 name eth1.10 type vlan id 10
+        - ip link set dev eth1.10 up
+        - ip link set dev eth1.10 mtu 1500
+        - ip link set dev eth1.10 address aa:bb:cc:10:11:31
+        - ip addr add dev eth1.10 192.168.10.241/28
+
+    SV-02:
+      group: server
+      binds:
+        - config/SV-02.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+        - ip addr del 127.0.0.1/8 dev lo
+        - ip link add link eth1 name eth1.10 type vlan id 10
+        - ip link set dev eth1.10 up
+        - ip link set dev eth1.10 mtu 1500
+        - ip link set dev eth1.10 address aa:bb:cc:10:11:32
+        - ip addr add dev eth1.10 192.168.10.242/28
+
+    SV-03:
+      group: server
+      binds:
+        - config/SV-03.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+        - ip addr del 127.0.0.1/8 dev lo
+        - ip link add link eth1 name eth1.20 type vlan id 20
+        - ip link set dev eth1.20 up
+        - ip link set dev eth1.20 mtu 1500
+        - ip link set dev eth1.20 address aa:bb:cc:10:22:33
+        - ip addr add dev eth1.20 192.168.20.241/28
+
+    SV-04:
+      group: server
+      binds:
+        - config/SV-04.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+        - ip addr del 127.0.0.1/8 dev lo
+        - ip link add link eth1 name eth1.20 type vlan id 20
+        - ip link set dev eth1.20 up
+        - ip link set dev eth1.20 mtu 1500
+        - ip link set dev eth1.20 address aa:bb:cc:10:22:34
+        - ip addr add dev eth1.20 192.168.20.242/28
+
+    SV-05:
+      group: server
+      binds:
+        - config/SV-05.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+        - ip addr del 127.0.0.1/8 dev lo
+        - ip link add link eth1 name eth1.10 type vlan id 10
+        - ip link set dev eth1.10 up
+        - ip link set dev eth1.10 mtu 1500
+        - ip link set dev eth1.10 address aa:bb:cc:20:11:35
+        - ip addr add dev eth1.10 192.168.10.243/28
+
+    SV-06:
+      group: server
+      binds:
+        - config/SV-06.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+        - ip addr del 127.0.0.1/8 dev lo
+        - ip link add link eth1 name eth1.10 type vlan id 10
+        - ip link set dev eth1.10 up
+        - ip link set dev eth1.10 mtu 1500
+        - ip link set dev eth1.10 address aa:bb:cc:20:11:36
+        - ip addr add dev eth1.10 192.168.10.244/28
+
+    SV-07:
+      group: server
+      binds:
+        - config/SV-07.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+        - ip addr del 127.0.0.1/8 dev lo
+        - ip link add link eth1 name eth1.20 type vlan id 20
+        - ip link set dev eth1.20 up
+        - ip link set dev eth1.20 mtu 1500
+        - ip link set dev eth1.20 address aa:bb:cc:20:22:37
+        - ip addr add dev eth1.20 192.168.20.243/28
+
+    SV-08:
+      group: server
+      binds:
+        - config/SV-08.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+        - ip addr del 127.0.0.1/8 dev lo
+        - ip link add link eth1 name eth1.20 type vlan id 20
+        - ip link set dev eth1.20 up
+        - ip link set dev eth1.20 mtu 1500
+        - ip link set dev eth1.20 address aa:bb:cc:20:22:38
+        - ip addr add dev eth1.20 192.168.20.244/28
+
+  links:
+    - endpoints: [ RT-DCI-01:eth1, RT-DCI-02:eth1 ]
+    - endpoints: [ RT-DCI-01:eth2, RT-DCI-03:eth1 ]
+    - endpoints: [ RT-BGW-01:eth2, RT-S-X-01:eth5 ]
+    - endpoints: [ RT-BGW-01:eth3, RT-S-X-02:eth5 ]
+    - endpoints: [ RT-BGW-02:eth2, RT-S-Y-01:eth5 ]
+    - endpoints: [ RT-BGW-02:eth3, RT-S-Y-02:eth5 ]
+    - endpoints: [ RT-BGW-01:eth1, RT-DCI-02:eth2 ]
+    - endpoints: [ RT-BGW-02:eth1, RT-DCI-03:eth2 ]
+    - endpoints: [ RT-S-X-01:eth1, RT-L-X-01:eth1 ]
+    - endpoints: [ RT-S-X-01:eth2, RT-L-X-02:eth1 ]
+    - endpoints: [ RT-S-X-01:eth3, RT-L-X-03:eth1 ]
+    - endpoints: [ RT-S-X-01:eth4, RT-L-X-04:eth1 ]
+    - endpoints: [ RT-S-X-02:eth1, RT-L-X-01:eth2 ]
+    - endpoints: [ RT-S-X-02:eth2, RT-L-X-02:eth2 ]
+    - endpoints: [ RT-S-X-02:eth3, RT-L-X-03:eth2 ]
+    - endpoints: [ RT-S-X-02:eth4, RT-L-X-04:eth2 ]
+    - endpoints: [ SV-01:eth1, RT-L-X-01:eth3 ]
+    - endpoints: [ SV-02:eth1, RT-L-X-02:eth3 ]
+    - endpoints: [ SV-03:eth1, RT-L-X-03:eth3 ]
+    - endpoints: [ SV-04:eth1, RT-L-X-04:eth3 ]
+    - endpoints: [ RT-S-Y-01:eth1, RT-L-Y-01:eth1 ]
+    - endpoints: [ RT-S-Y-01:eth2, RT-L-Y-02:eth1 ]
+    - endpoints: [ RT-S-Y-01:eth3, RT-L-Y-03:eth1 ]
+    - endpoints: [ RT-S-Y-01:eth4, RT-L-Y-04:eth1 ]
+    - endpoints: [ RT-S-Y-02:eth1, RT-L-Y-01:eth2 ]
+    - endpoints: [ RT-S-Y-02:eth2, RT-L-Y-02:eth2 ]
+    - endpoints: [ RT-S-Y-02:eth3, RT-L-Y-03:eth2 ]
+    - endpoints: [ RT-S-Y-02:eth4, RT-L-Y-04:eth2 ]
+    - endpoints: [ SV-05:eth1, RT-L-Y-01:eth3 ]
+    - endpoints: [ SV-06:eth1, RT-L-Y-02:eth3 ]
+    - endpoints: [ SV-07:eth1, RT-L-Y-03:eth3 ]
+    - endpoints: [ SV-08:eth1, RT-L-Y-04:eth3 ]

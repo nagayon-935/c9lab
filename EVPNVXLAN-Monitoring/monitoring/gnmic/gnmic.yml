@@ -1,0 +1,70 @@
+# cEOS (検証用の既定アカウント) から gNMI で状態を受け取り、Prometheus 形式で公開する
+username: admin
+password: admin
+insecure: true
+encoding: json
+log: true
+
+targets:
+  RT-DCI-01: {address: "RT-DCI-01:6030", event-tags: {node: RT-DCI-01, role: dci, site: DCI}}
+  RT-DCI-02: {address: "RT-DCI-02:6030", event-tags: {node: RT-DCI-02, role: dci, site: DCI}}
+  RT-DCI-03: {address: "RT-DCI-03:6030", event-tags: {node: RT-DCI-03, role: dci, site: DCI}}
+  RT-BGW-01: {address: "RT-BGW-01:6030", event-tags: {node: RT-BGW-01, role: bgw, site: X}}
+  RT-BGW-02: {address: "RT-BGW-02:6030", event-tags: {node: RT-BGW-02, role: bgw, site: Y}}
+  RT-S-X-01: {address: "RT-S-X-01:6030", event-tags: {node: RT-S-X-01, role: spine, site: X}}
+  RT-S-X-02: {address: "RT-S-X-02:6030", event-tags: {node: RT-S-X-02, role: spine, site: X}}
+  RT-S-Y-01: {address: "RT-S-Y-01:6030", event-tags: {node: RT-S-Y-01, role: spine, site: Y}}
+  RT-S-Y-02: {address: "RT-S-Y-02:6030", event-tags: {node: RT-S-Y-02, role: spine, site: Y}}
+  RT-L-X-01: {address: "RT-L-X-01:6030", event-tags: {node: RT-L-X-01, role: leaf, site: X}}
+  RT-L-X-02: {address: "RT-L-X-02:6030", event-tags: {node: RT-L-X-02, role: leaf, site: X}}
+  RT-L-X-03: {address: "RT-L-X-03:6030", event-tags: {node: RT-L-X-03, role: leaf, site: X}}
+  RT-L-X-04: {address: "RT-L-X-04:6030", event-tags: {node: RT-L-X-04, role: leaf, site: X}}
+  RT-L-Y-01: {address: "RT-L-Y-01:6030", event-tags: {node: RT-L-Y-01, role: leaf, site: Y}}
+  RT-L-Y-02: {address: "RT-L-Y-02:6030", event-tags: {node: RT-L-Y-02, role: leaf, site: Y}}
+  RT-L-Y-03: {address: "RT-L-Y-03:6030", event-tags: {node: RT-L-Y-03, role: leaf, site: Y}}
+  RT-L-Y-04: {address: "RT-L-Y-04:6030", event-tags: {node: RT-L-Y-04, role: leaf, site: Y}}
+
+subscriptions:
+  interfaces:
+    paths:
+      - /interfaces/interface/state/counters
+    stream-mode: sample
+    sample-interval: 5s
+  interface-state:
+    paths:
+      - /interfaces/interface/state/oper-status
+    stream-mode: sample
+    sample-interval: 5s
+  bgp:
+    paths:
+      - /network-instances/network-instance/protocols/protocol/bgp/neighbors/neighbor/state/session-state
+      - /network-instances/network-instance/protocols/protocol/bgp/neighbors/neighbor/state/established-transitions
+      - /network-instances/network-instance/protocols/protocol/bgp/neighbors/neighbor/afi-safis/afi-safi/state/prefixes
+    stream-mode: sample
+    sample-interval: 5s
+
+outputs:
+  prometheus:
+    type: prometheus
+    listen: :9804
+    path: /metrics
+    metric-prefix: gnmi
+    expiration: 12s
+    event-processors: [state-to-number, number, short-names]
+
+processors:
+  state-to-number:
+    event-strings:
+      value-names: [oper-status$, session-state$]
+      transforms:
+        - replace: {apply-on: value, old: "^(UP|ESTABLISHED)$", new: "1"}
+        - replace: {apply-on: value, old: "^[A-Z_]+$", new: "0"}
+  number:
+    event-convert:
+      value-names: [oper-status$, session-state$]
+      type: int
+  short-names:
+    event-strings:
+      value-names: [".*"]
+      transforms:
+        - path-base: {apply-on: name}
