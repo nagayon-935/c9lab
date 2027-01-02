@@ -1,0 +1,202 @@
+groups:
+  # ダッシュボードとアラートで共通に使う値
+  - name: recording
+    rules:
+      # 直近 15 秒の損失率 (0〜1)。probe は 1 秒に 1 発
+      - record: lab:probe_loss:ratio
+        expr: 1 - increase(lab_probe_received_total[15s]) / (increase(lab_probe_sent_total[15s]) > 0)
+      # あるはずのリンクとセッションを基準にするので、消えたものも 0 になる。
+      # gNMI を受信できない機器は「断」ではなく「不明」なので、値を出さない
+      - record: lab:link_up
+        expr: >-
+          max by (node, role, site, interface, peer, kind) (lab_link_info * on (node, interface) group_left () gnmi_oper_status)
+          or max by (node, role, site, interface, peer, kind) (lab_link_info * 0 and on (node) gnmi_oper_status)
+      - record: lab:bgp_session_up
+        expr: >-
+          max by (node, role, site, layer, vrf, neighbor, peer) (lab_bgp_expected * on (node, vrf, neighbor) group_left () gnmi_session_state)
+          or max by (node, role, site, layer, vrf, neighbor, peer) (lab_bgp_expected * 0 and on (node) gnmi_oper_status)
+      # 0 = 断、1 = 正常、2 = 待機。Port-Channel が複数の機器にまたがっていると、使われるのは 1 台だけ。
+      # その組のどれかが動いていれば、残りは断ではなく待機とする
+      - record: lab:bgp_up
+        expr: >-
+          ((lab:bgp_session_up == 0) + 2
+          and on (node, layer, vrf, neighbor) (lab_bgp_standby * on (group) group_left ()
+          (max by (group) (lab_bgp_standby * on (node, layer, vrf, neighbor) group_left () lab:bgp_session_up) == 1)))
+          or lab:bgp_session_up
+      # Port-Channel のメンバー。0 = 断、1 = 使用中、2 = 待機 (リンクは正常で、別の機器につながる側が使われている)
+      - record: lab:lag_member_state
+        expr: >-
+          lab_lag_member_active == 1
+          or ((lab_lag_member_active{group!=""} == 0) + 2
+          and on (group) (max by (group) (lab_lag_member_active{group!=""}) == 1)
+          unless on (node, interface) (lab:link_up == 0))
+          or lab_lag_member_active
+      - record: lab:link_rx:bps
+        expr: max by (node, role, site, interface, peer, kind) (lab_link_info * on (node, interface) group_left () (rate(gnmi_in_octets[20s]) * 8))
+      - record: lab:link_tx:bps
+        expr: max by (node, role, site, interface, peer, kind) (lab_link_info * on (node, interface) group_left () (rate(gnmi_out_octets[20s]) * 8))
+      # トポロジ図の線の値。両方向の合計で、ダウン中は -1
+      - record: lab:link_map:bps
+        expr: (lab:link_rx:bps + lab:link_tx:bps) * (lab:link_up == 1) or lab:link_up - 1
+      # VTEP の組ごとの VXLAN 通信量 (両端が受信した量の合計)
+      - record: lab:vxlan_pair:bps
+        expr: sum by (pair) (rate(lab_vxlan_bytes_total{direction="rx"}[20s])) * 8
+      # リンクの各ポートで 1 秒に破棄したパケット数 (受信と送信の合計)
+      - record: lab:link_discards:pps
+        expr: >-
+          max by (node, role, site, interface, peer, kind) (lab_link_info * on (node, interface) group_left ()
+          (rate(gnmi_in_discards[20s]) + on (node, interface) rate(gnmi_out_discards[20s])))
+      - record: lab:node_alerts
+        expr: >-
+          count by (node) (ALERTS{alertstate="firing", node!=""})
+          or sum by (node) (lab_node_info * 0)
+      # トポロジ図の機器の色。0 = 正常、1 = 破棄あり、2 = アラートあり
+      - record: lab:node_map_state
+        expr: >-
+          (lab:node_alerts > 0) * 0 + 2
+          or on (node) (sum by (node) (lab:link_discards:pps) > bool 1)
+          or on (node) lab:node_alerts
+
+  - name: underlay
+    rules:
+      - alert: NodeUnreachable
+        expr: lab_node_up == 0
+        for: 10s
+        labels:
+          severity: critical
+          layer: 機器
+          title: 機器が応答しない
+          target: '{{ $labels.node }}'
+          check: コンテナの状態、管理ネットワーク
+      - alert: TelemetryMissing
+        expr: lab_node_up{role!="host"} == 1 unless on (node) gnmi_oper_status
+        for: 30s
+        labels:
+          severity: critical
+          layer: 機器
+          title: gNMI を受信できない
+          target: '{{ $labels.node }}'
+          check: show management api gnmi、gnmic のログ
+      - alert: LinkDown
+        expr: lab:link_up == 0
+        for: 5s
+        labels:
+          severity: warning
+          layer: アンダーレイ
+          title: リンクがダウン
+          target: '{{ $labels.node }} {{ $labels.interface }} ↔ {{ $labels.peer }}'
+          check: show interfaces status
+      - alert: UnderlayBgpDown
+        expr: lab:bgp_up{layer="underlay"} == 0
+        for: 5s
+        labels:
+          severity: warning
+          layer: アンダーレイ
+          title: BGP がダウン
+          target: '{{ $labels.node }} ↔ {{ $labels.peer }}'
+          check: show ip bgp summary
+      - alert: LagDown
+        expr: max by (node, role, site, channel) (lab:lag_member_state) == 0
+        for: 5s
+        labels:
+          severity: critical
+          layer: アンダーレイ
+          title: Port-Channel がダウン
+          target: '{{ $labels.node }} {{ $labels.channel }}'
+          check: show port-channel detailed
+      - alert: LagDegraded
+        expr: >-
+          (sum by (node, role, site, channel) (lab:lag_member_state == bool 1) > 0)
+          < on (node, role, site, channel) lab_lag_expected_active
+        for: 5s
+        labels:
+          severity: warning
+          layer: アンダーレイ
+          title: Port-Channel のメンバーが足りない
+          target: '{{ $labels.node }} {{ $labels.channel }}'
+          check: show port-channel detailed
+      # 通信は続くが、使用中の側も切れると止まる
+      - alert: LagNoStandby
+        expr: >-
+          (sum by (node, role, site, channel) (lab:lag_member_state == bool 2)
+          and on (node, channel) max by (node, channel) (lab:lag_member_state == 1))
+          < on (node, role, site, channel) lab_lag_expected_standby
+        for: 5s
+        labels:
+          severity: warning
+          layer: アンダーレイ
+          title: Port-Channel の予備がない
+          target: '{{ $labels.node }} {{ $labels.channel }}'
+          check: show port-channel detailed
+      - alert: EcmpDegraded
+        expr: count by (node, role, site) (lab_vtep_route_nexthops < on (node, role, site, vtep) lab_vtep_expected_nexthops) > 0
+        for: 5s
+        labels:
+          severity: warning
+          layer: アンダーレイ
+          title: VTEP への経路が減っている
+          target: '{{ $labels.node }}'
+          check: show ip route bgp
+      - alert: UnderlayLoss
+        expr: max by (node, role, site) (lab:probe_loss:ratio{layer="underlay"}) > 0.1
+        for: 10s
+        labels:
+          severity: critical
+          layer: アンダーレイ
+          title: VTEP 間で損失
+          target: '{{ $labels.node }} から'
+          check: アンダーレイの画面の損失率の表
+
+  - name: overlay
+    rules:
+      - alert: EvpnBgpDown
+        expr: lab:bgp_up{layer="overlay"} == 0
+        for: 5s
+        labels:
+          severity: critical
+          layer: オーバーレイ
+          title: EVPN の BGP がダウン
+          target: '{{ $labels.node }} ↔ {{ $labels.peer }}'
+          check: show bgp evpn summary
+      - alert: RemoteVtepMissing
+        expr: lab_vni_remote_vteps < on (node, role, site, vni) lab_vni_expected_vteps
+        for: 10s
+        labels:
+          severity: warning
+          layer: オーバーレイ
+          title: リモート VTEP が足りない
+          target: '{{ $labels.node }} VNI {{ $labels.vni }}'
+          check: show vxlan vtep
+      - alert: TenantBgpDown
+        expr: lab:bgp_up{layer="tenant"} == 0
+        for: 5s
+        labels:
+          severity: warning
+          layer: オーバーレイ
+          title: サーバーとの BGP がダウン
+          target: '{{ $labels.node }} ↔ {{ $labels.peer }}'
+          check: 'show ip bgp summary vrf {{ $labels.vrf }}'
+
+  - name: service
+    rules:
+      - alert: ServiceLoss
+        expr: max by (node, role, site) (lab:probe_loss:ratio{layer="service"}) > 0.1
+        for: 10s
+        labels:
+          severity: critical
+          layer: サービス
+          title: サーバー間で損失
+          target: '{{ $labels.node }} から'
+          check: オーバーレイの画面の損失率の表
+      # BGP はすべて正常なのに通信できない状態。制御側の監視だけでは見つからない
+      - alert: SilentDataPlaneFailure
+        expr: >-
+          count(lab:probe_loss:ratio{layer="service"} > 0.1) > 0
+          and on () min(lab:bgp_up) == 1
+        for: 15s
+        labels:
+          severity: critical
+          layer: サービス
+          title: BGP は正常なのに通信できない
+          target: 全体
+          check: VXLAN の転送 (UDP 4789、MTU)

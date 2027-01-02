@@ -1,0 +1,243 @@
+# monitoring-kit/generate.py が作るファイル。直接編集せず、EVPNVXLAN-Multihoming.clab.yml か monitoring.yml を直して作り直す
+name: EVPNVXLAN-Multihoming
+prefix: ''
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ghcr.io/nagayon-935/network-images/frr:10.5.1
+      binds:
+      - config/daemons:/etc/frr/daemons
+      - config/vtysh.conf:/etc/frr/vtysh.conf
+    arista_ceos:
+      image: ghcr.io/nagayon-935/network-images/ceos:4.34.1F
+      env:
+        CLAB_MGMT_VRF: MGMT
+  nodes:
+    RT-S-01:
+      kind: arista_ceos
+      startup-config: config/RT-S-01.conf
+      binds:
+      - monitoring/agent/enable-api.sh:/opt/monitor/enable-api.sh:ro
+      exec:
+      - bash /opt/monitor/enable-api.sh
+    RT-S-02:
+      kind: arista_ceos
+      startup-config: config/RT-S-02.conf
+      binds:
+      - monitoring/agent/enable-api.sh:/opt/monitor/enable-api.sh:ro
+      exec:
+      - bash /opt/monitor/enable-api.sh
+    RT-L-01:
+      kind: arista_ceos
+      startup-config: config/RT-L-01.conf
+      binds:
+      - monitoring/agent/agent.py:/opt/monitor/agent.py:ro
+      - monitoring/inventory.json:/opt/monitor/inventory.json:ro
+      exec:
+      - python3 /opt/monitor/agent.py --daemon
+    RT-L-02:
+      kind: arista_ceos
+      startup-config: config/RT-L-02.conf
+      binds:
+      - monitoring/agent/agent.py:/opt/monitor/agent.py:ro
+      - monitoring/inventory.json:/opt/monitor/inventory.json:ro
+      exec:
+      - python3 /opt/monitor/agent.py --daemon
+    RT-L-03:
+      binds:
+      - config/RT-L-03.conf:/etc/frr/frr.conf
+      - monitoring/agent/agent.py:/opt/monitor/agent.py:ro
+      - monitoring/inventory.json:/opt/monitor/inventory.json:ro
+      exec:
+      - ip route del default
+      - ip addr del 127.0.0.1/8 dev lo
+      - ip link add br10 type bridge vlan_filtering 1
+      - ip link set br10 mtu 9500
+      - ip link set br10 addr aa:bb:cc:10:12:23
+      - ip link add vni1010 type vxlan local 10.1.254.23 dstport 4789 id 1010 nolearning
+      - ip link set vni1010 mtu 9500
+      - ip link set vni1010 master br10 addrgenmode none
+      - ip link set vni1010 type bridge_slave neigh_suppress on learning off
+      - ip link set vni1010 up
+      - ip link set up br10
+      - ip link add link eth3 name eth3.10 type vlan id 10
+      - ip link set eth3.10 master br10
+      - ip link set up eth3.10
+      - python3 /opt/monitor/agent.py --daemon
+    RT-L-04:
+      binds:
+      - config/RT-L-04.conf:/etc/frr/frr.conf
+      - monitoring/agent/agent.py:/opt/monitor/agent.py:ro
+      - monitoring/inventory.json:/opt/monitor/inventory.json:ro
+      exec:
+      - ip route del default
+      - ip addr del 127.0.0.1/8 dev lo
+      - ip link add br20 type bridge vlan_filtering 1
+      - ip link set br20 mtu 9500
+      - ip link set br20 addr aa:bb:cc:10:12:24
+      - ip link add vni1020 type vxlan local 10.1.254.24 dstport 4789 id 1020 nolearning
+      - ip link set vni1020 mtu 9500
+      - ip link set vni1020 master br20 addrgenmode none
+      - ip link set vni1020 type bridge_slave neigh_suppress on learning off
+      - ip link set vni1020 up
+      - ip link set up br20
+      - ip link add link eth3 name eth3.20 type vlan id 20
+      - ip link set eth3.20 master br20
+      - ip link set up eth3.20
+      - python3 /opt/monitor/agent.py --daemon
+    RT-GW-01:
+      kind: arista_ceos
+      startup-config: config/RT-GW-01.conf
+      binds:
+      - monitoring/agent/agent.py:/opt/monitor/agent.py:ro
+      - monitoring/inventory.json:/opt/monitor/inventory.json:ro
+      exec:
+      - python3 /opt/monitor/agent.py --daemon
+    RT-GW-02:
+      kind: arista_ceos
+      startup-config: config/RT-GW-02.conf
+      binds:
+      - monitoring/agent/agent.py:/opt/monitor/agent.py:ro
+      - monitoring/inventory.json:/opt/monitor/inventory.json:ro
+      exec:
+      - python3 /opt/monitor/agent.py --daemon
+    SV-01:
+      exec:
+      - ip route del default
+      - ip addr del 127.0.0.1/8 dev lo
+      - ip link set eth1 address aa:bb:cc:10:11:11
+      - ip link set eth2 address aa:bb:cc:10:11:12
+      - ip link add bond0 type bond mode 802.3ad lacp_rate fast
+      - ip addr add 192.168.10.1/24 dev bond0
+      - ip link set bond0 address aa:bb:cc::10:11:01
+      - ip link set dev eth1 down
+      - ip link set dev eth2 down
+      - ip link set dev eth1 master bond0
+      - ip link set dev eth2 master bond0
+      - ip link set dev bond0 up
+      - ip route add default via 192.168.10.254
+      - python3 /opt/monitor/agent.py --daemon
+      binds:
+      - monitoring/agent/agent.py:/opt/monitor/agent.py:ro
+      - monitoring/inventory.json:/opt/monitor/inventory.json:ro
+    SV-02:
+      exec:
+      - ip route del default
+      - ip addr del 127.0.0.1/8 dev lo
+      - ip link add link eth1 name eth1.10 type vlan id 10
+      - ip link set dev eth1.10 up
+      - ip link set dev eth1.10 address aa:bb:cc:10:11:10
+      - ip addr add dev eth1.10 192.168.10.10/24
+      - ip route add default via 192.168.10.254
+      - python3 /opt/monitor/agent.py --daemon
+      binds:
+      - monitoring/agent/agent.py:/opt/monitor/agent.py:ro
+      - monitoring/inventory.json:/opt/monitor/inventory.json:ro
+    SV-03:
+      exec:
+      - ip route del default
+      - ip addr del 127.0.0.1/8 dev lo
+      - ip link add link eth1 name eth1.20 type vlan id 20
+      - ip link set dev eth1.20 up
+      - ip link set dev eth1.20 address aa:bb:cc:10:22:01
+      - ip addr add dev eth1.20 192.168.20.1/24
+      - ip route add default via 192.168.20.254
+      - python3 /opt/monitor/agent.py --daemon
+      binds:
+      - monitoring/agent/agent.py:/opt/monitor/agent.py:ro
+      - monitoring/inventory.json:/opt/monitor/inventory.json:ro
+    gnmic:
+      kind: linux
+      image: ghcr.io/openconfig/gnmic:0.50.0
+      binds:
+      - monitoring/gnmic/gnmic.yml:/etc/gnmic/gnmic.yml:ro
+      cmd: --config /etc/gnmic/gnmic.yml subscribe
+    collector:
+      kind: linux
+      image: ghcr.io/nagayon-935/network-images/frr:10.5.1
+      mgmt-ipv4: 172.20.20.250
+      entrypoint: python3
+      cmd: /opt/monitor/collector.py
+      binds:
+      - monitoring/collector/collector.py:/opt/monitor/collector.py:ro
+      - monitoring/inventory.json:/opt/monitor/inventory.json:ro
+    loki:
+      kind: linux
+      image: grafana/loki:3.6.24
+    prometheus:
+      kind: linux
+      image: prom/prometheus:v3.17.0
+      binds:
+      - monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - monitoring/prometheus/rules.yml:/etc/prometheus/rules.yml:ro
+      ports:
+      - 127.0.0.1:9090:9090
+    grafana:
+      kind: linux
+      image: grafana/grafana:13.4.1
+      binds:
+      - monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      env:
+        GF_AUTH_ANONYMOUS_ENABLED: 'true'
+        GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+        GF_AUTH_DISABLE_LOGIN_FORM: 'true'
+        GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/overview.json
+        GF_ANALYTICS_REPORTING_ENABLED: 'false'
+        GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+        GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+        GF_NEWS_NEWS_FEED_ENABLED: 'false'
+        GF_PLUGINS_PREINSTALL: tamirsuliman-weathermap-panel@1.7.0
+      ports:
+      - 127.0.0.1:3000:3000
+  links:
+  - endpoints:
+    - RT-L-01:eth1
+    - RT-S-01:eth1
+  - endpoints:
+    - RT-L-01:eth2
+    - RT-S-02:eth1
+  - endpoints:
+    - RT-L-02:eth1
+    - RT-S-01:eth2
+  - endpoints:
+    - RT-L-02:eth2
+    - RT-S-02:eth2
+  - endpoints:
+    - RT-L-03:eth1
+    - RT-S-01:eth3
+  - endpoints:
+    - RT-L-03:eth2
+    - RT-S-02:eth3
+  - endpoints:
+    - RT-L-04:eth1
+    - RT-S-01:eth4
+  - endpoints:
+    - RT-L-04:eth2
+    - RT-S-02:eth4
+  - endpoints:
+    - RT-GW-01:eth1
+    - RT-S-01:eth5
+  - endpoints:
+    - RT-GW-01:eth2
+    - RT-S-02:eth5
+  - endpoints:
+    - RT-GW-02:eth1
+    - RT-S-01:eth6
+  - endpoints:
+    - RT-GW-02:eth2
+    - RT-S-02:eth6
+  - endpoints:
+    - SV-01:eth1
+    - RT-L-01:eth3
+  - endpoints:
+    - SV-01:eth2
+    - RT-L-02:eth3
+  - endpoints:
+    - SV-02:eth1
+    - RT-L-03:eth3
+  - endpoints:
+    - SV-03:eth1
+    - RT-L-04:eth3

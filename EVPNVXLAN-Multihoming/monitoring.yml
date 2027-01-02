@@ -1,0 +1,8 @@
+# 監視一式の設定。monitoring-kit/generate.py が読む (書き方は monitoring-kit/README.md)
+
+# 役割: 機器名のパターン。図の上の段から順に書く
+roles:
+  gw: RT-GW-*
+  spine: RT-S-*
+  leaf: RT-L-*
+  host: SV-*

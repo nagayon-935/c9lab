@@ -63,3 +63,61 @@ Linux ノード (`RT-L-03, 04`) では、`vlan_filtering 1` 有効のブリッ�
    ```bash
    docker exec SV-01 ping 192.168.20.1
    ```
+
+## 監視付きで動かす
+
+[monitoring-kit](../monitoring-kit/) で、Grafana の画面とアラートを付けられます。機器の設定と元のトポロジは変わりません。
+
+```bash
+sudo clab deploy -t EVPNVXLAN-Multihoming.mon.clab.yml
+```
+
+- Grafana: <http://localhost:3000> (ログイン不要、閲覧専用)
+- Prometheus: <http://localhost:9090>
+
+どちらもラボを動かすホストの `127.0.0.1` だけで待ち受けるので、手元の PC から見るときはポートを転送します。`EVPNVXLAN-Monitoring` とは機器名とポートが重なるため、同時には起動できません。
+
+| 画面 | 見るもの |
+|---|---|
+| 1. 全体 | 異常の件数、トポロジ図の上の通信量、アラート、ログ |
+| 2. アンダーレイ | リンク、Port-Channel、BGP、BFD、ECMP、VTEP 間の損失率 |
+| 3. オーバーレイ | VTEP の組と VNI ごとの通信量、EVPN、サーバー間の損失率 |
+| 4. 機器の詳細 | 1 台ごとのポート、BGP、ログ |
+
+`RT-GW-01` と `RT-GW-02` は VTEP のアドレスを共有するので、オーバーレイの図では `RT-GW-01/02` という 1 つの VTEP として表示します。
+
+### Port-Channel の正常な状態
+
+| Port-Channel | 正常な状態 |
+|---|---|
+| Gateway の Po1 | 片方の Spine 側だけが使用中で、もう片方は待機。別々の Spine にまたがるので、LACP が 1 台だけを選ぶ |
+| SV-01 の bond0 | 2 本とも使用中。RT-L-01 と RT-L-02 が同じ LACP system-id を使い、1 つの相手として動く |
+
+- どちらの Spine が使用中になるかは、起動のたびに変わります。
+- 待機側の Spine との BGP も「待機」と表示し、断には数えません。
+- アンダーレイの図では、リンクの付け根の小さな枠 (`Po1・Et1` など) がメンバーの状態です。緑は使用中、青は待機、赤は断です。
+
+### 切り替わりを試す
+
+RT-GW-01 の Ethernet1 (RT-S-01 側) が使用中のときの例です。RT-S-02 側が使用中なら、`RT-S-02` で実行します。
+
+```bash
+docker exec RT-S-01 Cli -p15 -c $'configure\ninterface Ethernet5\nshutdown'
+docker exec RT-S-01 Cli -p15 -c $'configure\ninterface Ethernet5\nno shutdown'
+```
+
+待機側が使用中に変わり、「Port-Channel の予備がない」のアラートが出ます。両方の Gateway を同時に切り替えた試験では、Port-Channel は約 2 秒で切り替わりましたが、BGP を張り直すため、VLAN をまたぐ通信は約 20 秒止まりました。
+
+### 作り直す
+
+`monitoring/` と `EVPNVXLAN-Multihoming.mon.clab.yml` は生成物なので、直接編集しません。トポロジ、機器の設定、`monitoring.yml` を変えたら作り直します。
+
+```bash
+../monitoring-kit/generate.py . --reload   # 起動中のラボにも反映する
+```
+
+### 注意
+
+- Spine の BFD は「断」と表示されます。RT-L-03 と RT-L-04 (FRR) で `bfdd` が無効なためで、アラートは出ず、通信にも影響しません。
+- FRR のログは集めません。
+- アンダーレイの図の部品は、起動時にインターネットから取得します。つながらない環境では、この図だけ表示されません。

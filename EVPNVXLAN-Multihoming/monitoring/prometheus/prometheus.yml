@@ -1,0 +1,63 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+rule_files:
+  - rules.yml
+
+scrape_configs:
+  # cEOS の gNMI (インターフェースと BGP)
+  - job_name: gnmi
+    static_configs:
+      - targets: [gnmic:9804]
+    metric_relabel_configs:
+      - source_labels: [interface_name]
+        regex: (.+)
+        target_label: interface
+      - source_labels: [network_instance_name]
+        regex: (.+)
+        target_label: vrf
+      - source_labels: [afi_safi_afi_safi_name]
+        regex: (.+)
+        target_label: afi
+      - source_labels: [neighbor_neighbor_address]
+        regex: (.+)
+        target_label: neighbor
+      # BGP Unnumbered の隣接は fe80:<ifindex の上位>:<下位>:0:... と表示されるので、ポート名に直す
+      - source_labels: [neighbor_neighbor_address]
+        regex: 'fe80:0:1:0:.+'
+        target_label: neighbor
+        replacement: Et1
+      - source_labels: [neighbor_neighbor_address]
+        regex: 'fe80:0:2:0:.+'
+        target_label: neighbor
+        replacement: Et2
+      - source_labels: [neighbor_neighbor_address]
+        regex: 'fe80:0:3:0:.+'
+        target_label: neighbor
+        replacement: Et3
+      - source_labels: [neighbor_neighbor_address]
+        regex: 'fe80:0:4:0:.+'
+        target_label: neighbor
+        replacement: Et4
+      - source_labels: [neighbor_neighbor_address]
+        regex: 'fe80:f:4241:0:.+'
+        target_label: neighbor
+        replacement: Po1
+      - source_labels: [neighbor_neighbor_address]
+        regex: 'fe80:f:4242:0:.+'
+        target_label: neighbor
+        replacement: Po2
+      - source_labels: [afi]
+        regex: IPV6_UNICAST
+        action: drop
+      - regex: interface_name|network_instance_name|afi_safi_afi_safi_name|neighbor_neighbor_address|protocol_.+|subscription_name|source|instance
+        action: labeldrop
+
+  # eAPI と agent から集めたもの
+  - job_name: collector
+    static_configs:
+      - targets: [collector:9343]
+    metric_relabel_configs:
+      - regex: instance
+        action: labeldrop
