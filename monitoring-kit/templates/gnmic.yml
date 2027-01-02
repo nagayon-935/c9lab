@@ -1,0 +1,54 @@
+# cEOS (検証用の既定アカウント) から gNMI で状態を受け取り、Prometheus 形式で公開する
+username: admin
+password: admin
+insecure: true
+encoding: json
+log: true
+
+targets:
+@TARGETS@
+
+subscriptions:
+  interfaces:
+    paths:
+      - /interfaces/interface/state/counters
+    stream-mode: sample
+    sample-interval: 5s
+  interface-state:
+    paths:
+      - /interfaces/interface/state/oper-status
+    stream-mode: sample
+    sample-interval: 5s
+  bgp:
+    paths:
+      - /network-instances/network-instance/protocols/protocol/bgp/neighbors/neighbor/state/session-state
+      - /network-instances/network-instance/protocols/protocol/bgp/neighbors/neighbor/state/established-transitions
+      - /network-instances/network-instance/protocols/protocol/bgp/neighbors/neighbor/afi-safis/afi-safi/state/prefixes
+    stream-mode: sample
+    sample-interval: 5s
+
+outputs:
+  prometheus:
+    type: prometheus
+    listen: :9804
+    path: /metrics
+    metric-prefix: gnmi
+    expiration: 12s
+    event-processors: [state-to-number, number, short-names]
+
+processors:
+  state-to-number:
+    event-strings:
+      value-names: [oper-status$, session-state$]
+      transforms:
+        - replace: {apply-on: value, old: "^(UP|ESTABLISHED)$", new: "1"}
+        - replace: {apply-on: value, old: "^[A-Z_]+$", new: "0"}
+  number:
+    event-convert:
+      value-names: [oper-status$, session-state$]
+      type: int
+  short-names:
+    event-strings:
+      value-names: [".*"]
+      transforms:
+        - path-base: {apply-on: name}

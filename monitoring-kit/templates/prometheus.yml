@@ -1,0 +1,40 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+rule_files:
+  - rules.yml
+
+scrape_configs:
+  # cEOS の gNMI (インターフェースと BGP)
+  - job_name: gnmi
+    static_configs:
+      - targets: [@GNMIC@:9804]
+    metric_relabel_configs:
+      - source_labels: [interface_name]
+        regex: (.+)
+        target_label: interface
+      - source_labels: [network_instance_name]
+        regex: (.+)
+        target_label: vrf
+      - source_labels: [afi_safi_afi_safi_name]
+        regex: (.+)
+        target_label: afi
+      - source_labels: [neighbor_neighbor_address]
+        regex: (.+)
+        target_label: neighbor
+      # BGP Unnumbered の隣接は fe80:<ifindex の上位>:<下位>:0:... と表示されるので、ポート名に直す
+@NEIGHBORS@
+      - source_labels: [afi]
+        regex: IPV6_UNICAST
+        action: drop
+      - regex: interface_name|network_instance_name|afi_safi_afi_safi_name|neighbor_neighbor_address|protocol_.+|subscription_name|source|instance
+        action: labeldrop
+
+  # eAPI と agent から集めたもの
+  - job_name: collector
+    static_configs:
+      - targets: [@COLLECTOR@:9343]
+    metric_relabel_configs:
+      - regex: instance
+        action: labeldrop
