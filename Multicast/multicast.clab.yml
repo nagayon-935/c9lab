@@ -1,0 +1,121 @@
+name: Multicast
+prefix: ""
+
+# Topology:
+#
+#              RP-01 ------------- RP-02          Anycast-RP 10.0.0.100 (MSDP)
+#             (cEOS)               (FRR)
+#               |                 /     \
+#               |                /       \
+#  SRC-01 --- FHR-01 ------ LHR-01      LHR-02    last-hop routers (same LAN)
+#  SRC-02 --- (cEOS)        (cEOS)     (cEOS)
+#               |              |          |  |
+#               |              +-- SW-01 -+  |
+#               |                  /   \     |
+#               |             RCV-01  RCV-02 |
+#               +----------------------------+
+#
+# IGP: OSPF area 0 / PIM-SM (ASM + SSM) / IGMPv3 + snooping on SW-01
+
+topology:
+
+  defaults:
+    kind: linux
+
+  kinds:
+    linux:
+      image: ghcr.io/nagayon-935/network-images/frr:10.5.1
+    arista_ceos:
+      image: ghcr.io/nagayon-935/network-images/ceos:4.34.1F
+      env:
+        CLAB_MGMT_VRF: MGMT
+
+  nodes:
+    ### First-hop router ###
+    FHR-01:
+      kind: arista_ceos
+      startup-config: config/FHR-01.cfg
+
+    ### Rendezvous points ###
+    RP-01:
+      kind: arista_ceos
+      startup-config: config/RP-01.cfg
+    RP-02:
+      binds:
+        - config/daemons:/etc/frr/daemons
+        - config/vtysh.conf:/etc/frr/vtysh.conf
+        - config/RP-02.conf:/etc/frr/frr.conf
+      exec:
+        - ip route del default
+
+    ### Last-hop routers ###
+    LHR-01:
+      kind: arista_ceos
+      startup-config: config/LHR-01.cfg
+    LHR-02:
+      kind: arista_ceos
+      startup-config: config/LHR-02.cfg
+
+    ### Receiver switch (IGMP snooping) ###
+    SW-01:
+      kind: arista_ceos
+      startup-config: config/SW-01.cfg
+
+    ### Hosts ###
+    SRC-01:
+      image: nicolaka/netshoot:latest
+      binds:
+        - tools/mcast.py:/usr/local/bin/mcast
+      exec:
+        - ip addr add 192.168.1.10/24 dev eth1
+        - ip route replace default via 192.168.1.1
+    SRC-02:
+      image: nicolaka/netshoot:latest
+      binds:
+        - tools/mcast.py:/usr/local/bin/mcast
+      exec:
+        - ip addr add 192.168.2.10/24 dev eth1
+        - ip route replace default via 192.168.2.1
+    RCV-01:
+      image: nicolaka/netshoot:latest
+      binds:
+        - tools/mcast.py:/usr/local/bin/mcast
+      exec:
+        - ip addr add 192.168.10.11/24 dev eth1
+        - ip route replace default via 192.168.10.1
+    RCV-02:
+      image: nicolaka/netshoot:latest
+      binds:
+        - tools/mcast.py:/usr/local/bin/mcast
+      exec:
+        - ip addr add 192.168.10.12/24 dev eth1
+        - ip route replace default via 192.168.10.1
+
+  links:
+    # core
+    - endpoints: ["FHR-01:eth1", "RP-01:eth1"]
+      mtu: 1500
+    - endpoints: ["RP-01:eth2", "RP-02:eth1"]
+      mtu: 1500
+    - endpoints: ["RP-02:eth2", "LHR-01:eth1"]
+      mtu: 1500
+    - endpoints: ["RP-02:eth3", "LHR-02:eth1"]
+      mtu: 1500
+    - endpoints: ["FHR-01:eth2", "LHR-01:eth2"]
+      mtu: 1500
+    - endpoints: ["FHR-01:eth3", "LHR-02:eth2"]
+      mtu: 1500
+    # sources
+    - endpoints: ["FHR-01:eth4", "SRC-01:eth1"]
+      mtu: 1500
+    - endpoints: ["FHR-01:eth5", "SRC-02:eth1"]
+      mtu: 1500
+    # receiver LAN
+    - endpoints: ["LHR-01:eth3", "SW-01:eth1"]
+      mtu: 1500
+    - endpoints: ["LHR-02:eth3", "SW-01:eth2"]
+      mtu: 1500
+    - endpoints: ["SW-01:eth3", "RCV-01:eth1"]
+      mtu: 1500
+    - endpoints: ["SW-01:eth4", "RCV-02:eth1"]
+      mtu: 1500
